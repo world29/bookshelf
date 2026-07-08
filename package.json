@@ -1,6 +1,6 @@
 {
   "name": "bookshelf",
-  "version": "0.1.11",
+  "version": "0.1.12",
   "description": "ebook management",
   "main": "dist/main.js",
   "scripts": {
