@@ -86,10 +86,17 @@ function finalize() {
   db?.close();
 }
 
+// LIKE の特殊文字 (\ % _) をエスケープする
+function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 function findBooks(searchQuery: string): Promise<Book[]> {
   return new Promise((resolve, reject) => {
+    const pattern = `%${escapeLikePattern(searchQuery)}%`;
     db?.all(
-      `SELECT * FROM books WHERE title LIKE '%${searchQuery}%' OR author LIKE '%${searchQuery}%'`,
+      "SELECT * FROM books WHERE title LIKE ? ESCAPE '\\' OR author LIKE ? ESCAPE '\\'",
+      [pattern, pattern],
       (err: Error, rows: Row[]) => {
         if (err) reject(err);
 
@@ -121,7 +128,10 @@ function filterAndFetchBooks(
   fetchOffset: number
 ): Promise<FilterAndFetchResult> {
   return new Promise((resolve, reject) => {
-    let query = `FROM books WHERE (title LIKE '%${filterKeyword}%' OR author LIKE '%${filterKeyword}%')`;
+    const pattern = `%${escapeLikePattern(filterKeyword)}%`;
+    const params: unknown[] = [pattern, pattern];
+    let query =
+      "FROM books WHERE (title LIKE ? ESCAPE '\\' OR author LIKE ? ESCAPE '\\')";
 
     if (filterTag === FILTER_BY_TAG.TAGGED) {
       query += " AND (author <> '')";
@@ -159,6 +169,7 @@ function filterAndFetchBooks(
       let filterResultCount = 0;
       db?.get(
         `SELECT COUNT(*) AS count ${query}`,
+        params,
         (err: Error | null, row: { count: number }) => {
           if (err) reject(err);
 
@@ -168,7 +179,7 @@ function filterAndFetchBooks(
 
       //query += ` LIMIT ${fetchCount} OFFSET ${fetchOffset}`;
 
-      db?.all(`SELECT * ${query}`, (err: Error, rows: Row[]) => {
+      db?.all(`SELECT * ${query}`, params, (err: Error, rows: Row[]) => {
         if (err) reject(err);
 
         // 指定されたオフセットが件数よりも大きいなら無視する
@@ -187,12 +198,13 @@ function filterAndFetchBooks(
 
 function getBookByPath(path: string): Promise<Book> {
   return new Promise((resolve, reject) => {
-    db?.all(
-      `SELECT * FROM books WHERE path LIKE '%${path}%'`,
-      (err: Error, rows: Row[]) => {
+    db?.get(
+      "SELECT * FROM books WHERE path = ?",
+      path,
+      (err: Error | null, row: Row) => {
         if (err) reject(err);
 
-        resolve(rows[0]);
+        resolve(row);
       }
     );
   });
