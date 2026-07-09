@@ -105,6 +105,7 @@ const worker = {
   ],
   externals: {
     sharp: "commonjs sharp",
+    "node-unrar-js": "commonjs node-unrar-js",
   },
 };
 

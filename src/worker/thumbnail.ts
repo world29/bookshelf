@@ -1,7 +1,8 @@
 ﻿import { join, extname } from "path";
 import { mkdir, readdir } from "node:fs/promises";
-import { statSync } from "fs";
+import { statSync, readFileSync } from "fs";
 import AdmZip from "adm-zip";
+import { createExtractorFromData } from "node-unrar-js";
 import sharp from "sharp";
 
 import { ThumbnailCreationDesc } from "../models/worker";
@@ -78,6 +79,55 @@ const createThumbnailFromZip = async (desc: ThumbnailCreationDesc) => {
   }
 };
 
+// rarファイルからサムネイル画像を生成する
+const createThumbnailFromRar = async (desc: ThumbnailCreationDesc) => {
+  try {
+    const fileBuffer = readFileSync(desc.path);
+    const data = fileBuffer.buffer.slice(
+      fileBuffer.byteOffset,
+      fileBuffer.byteOffset + fileBuffer.byteLength
+    );
+
+    const extractor = await createExtractorFromData({ data });
+
+    const fileHeaders = [...extractor.getFileList().fileHeaders].filter(
+      (fh) => !fh.flags.directory
+    );
+
+    if (fileHeaders.length === 0) {
+      throw new Error(`empty rar: ${desc.path}`);
+    }
+
+    fileHeaders.sort((a, b) =>
+      a.name < b.name ? -1 : a.name > b.name ? 1 : 0
+    );
+
+    const imageHeader = fileHeaders.find((fh) => isImageFile(fh.name));
+
+    if (!imageHeader) {
+      throw new Error(`supported image not found: ${desc.path}`);
+    }
+
+    console.log(`create thumbnail from ${imageHeader.name}`);
+
+    const extracted = extractor.extract({ files: [imageHeader.name] });
+    const [extractedFile] = [...extracted.files];
+
+    if (!extractedFile?.extraction) {
+      throw new Error(`failed to extract rar entry: ${imageHeader.name}`);
+    }
+
+    return await writeThumbnail(
+      Buffer.from(extractedFile.extraction),
+      desc.width,
+      desc.height,
+      desc.out_dir
+    );
+  } catch (err) {
+    return Promise.reject(err);
+  }
+};
+
 async function findFirstImage(dir: string): Promise<string> {
   const entries = await readdir(dir, { withFileTypes: true });
 
@@ -117,6 +167,10 @@ const createThumbnailFromFolder = async (desc: ThumbnailCreationDesc) => {
 export default async function createThumbnail(desc: ThumbnailCreationDesc) {
   if (extname(desc.path) === ".zip") {
     return createThumbnailFromZip(desc);
+  }
+
+  if (extname(desc.path) === ".rar") {
+    return createThumbnailFromRar(desc);
   }
 
   if (statSync(desc.path).isDirectory()) {
