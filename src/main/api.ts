@@ -179,14 +179,14 @@ class Bridge {
             console.log(id);
           }
 
-          // zip ファイルかフォルダのみ対応する
-          const is_zip = extname(info.path) === ".zip";
+          // zip・rarファイルかフォルダのみ対応する
+          const is_archive = [".zip", ".rar"].includes(extname(info.path));
           const is_folder = info.stats.isDirectory();
 
-          if (!is_zip && !is_folder) {
+          if (!is_archive && !is_folder) {
             this.emitBookAddFailed(
               info.path,
-              `file must be zip or folder: ${info.path}`
+              `file must be zip, rar or folder: ${info.path}`
             );
             continue;
           }
@@ -197,7 +197,7 @@ class Bridge {
             console.log(err)
           );
 
-          if (is_zip) {
+          if (is_archive) {
             // data_dir 以下のファイルを登録する際は rename を行わない
             const new_path = join(new_dir, basename(info.path));
             if (existsSync(new_path)) {
@@ -350,7 +350,7 @@ class Bridge {
           */
             {
               name: "アーカイブファイル",
-              extensions: ["zip"],
+              extensions: ["zip", "rar"],
             },
           ],
         })
